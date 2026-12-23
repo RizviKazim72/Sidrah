@@ -1,0 +1,4 @@
+/* @file global.css - NativeWind Tailwind CSS entry point for SIDRA */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
