@@ -96,6 +96,25 @@ export async function convertLocalVideoToMp3(inputVideoPath: string): Promise<Co
   };
 }
 
+function getCookiesFilePath(): string | null {
+  const raw = process.env.YT_DLP_COOKIES_BASE64?.trim();
+  if (!raw) return null;
+  const cookiesPath = path.join(ENV.PATHS.TEMP_DIR, 'yt-cookies.txt');
+  if (!fs.existsSync(cookiesPath)) {
+    fs.writeFileSync(cookiesPath, Buffer.from(raw, 'base64').toString('utf8'), 'utf8');
+  }
+  return cookiesPath;
+}
+
+function buildBaseYtDlpArgs(): string[] {
+  const args = ['--js-runtimes', `node:${process.execPath}`, '--no-playlist'];
+  const cookiesPath = getCookiesFilePath();
+  if (cookiesPath) {
+    args.push('--cookies', cookiesPath);
+  }
+  return args;
+}
+
 /**
  * Downloads audio from any social video URL via `yt-dlp` and converts it to MP3.
  * Passes the bundled `ffmpeg-static` binary path to `yt-dlp` so no separate ffmpeg
@@ -111,12 +130,12 @@ export async function convertSocialUrlToMp3(videoUrl: string): Promise<Conversio
   const detectedTitle = await fetchUrlTitle(videoUrl).catch(() => undefined);
 
   const args = [
+    ...buildBaseYtDlpArgs(),
     '-x',
     '--audio-format',
     'mp3',
     '--audio-quality',
     '192K',
-    '--no-playlist',
     '-o',
     outputTemplate,
   ];
@@ -153,7 +172,16 @@ export async function convertSocialUrlToMp3(videoUrl: string): Promise<Conversio
       if (code === 0 && fs.existsSync(expectedOutputPath)) {
         resolve();
       } else {
-        reject(new Error(stderr.trim() || `yt-dlp exited with code ${code}`));
+        const msg = stderr.trim();
+        if (/Sign in to confirm|HTTP Error 429|Too Many Requests/i.test(msg)) {
+          reject(
+            new Error(
+              'YouTube temporarily rate-limited or blocked this cloud server IP. Please use "Local MP4 File" conversion instead, or configure YT_DLP_COOKIES_BASE64 on the server.'
+            )
+          );
+          return;
+        }
+        reject(new Error(msg || `yt-dlp exited with code ${code}`));
       }
     });
   });
@@ -174,10 +202,14 @@ export async function convertSocialUrlToMp3(videoUrl: string): Promise<Conversio
 
 function fetchUrlTitle(videoUrl: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const proc = spawn(resolveYtDlpBinary(), ['--get-title', '--no-playlist', '--', videoUrl], {
-      windowsHide: true,
-      timeout: 30000,
-    });
+    const proc = spawn(
+      resolveYtDlpBinary(),
+      [...buildBaseYtDlpArgs(), '--get-title', '--', videoUrl],
+      {
+        windowsHide: true,
+        timeout: 30000,
+      }
+    );
     let stdout = '';
     proc.stdout.on('data', (chunk) => {
       stdout += chunk.toString();
