@@ -6,7 +6,6 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
 import {
   ArchivedItem,
   Category,
@@ -24,9 +23,9 @@ import {
 const TOKEN_KEY = '@sidra_auth_token';
 const BASE_URL_KEY = '@sidra_api_base_url';
 
-// Android Emulator maps host localhost to 10.0.2.2
-const DEFAULT_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, '') ||
-  (Platform.OS === 'android' ? 'http://10.0.2.2:5000' : 'http://localhost:5000');
+const DEFAULT_BASE_URL =
+  process.env.EXPO_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, '') ||
+  'https://sidrah-ihra.onrender.com';
 
 let cachedToken: string | null = null;
 let cachedBaseUrl: string = DEFAULT_BASE_URL;
